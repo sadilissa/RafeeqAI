@@ -16,7 +16,7 @@ import {
   MEDICINE_NAMES,
   type MedicineId,
 } from '../services/api';
-
+import * as Speech from 'expo-speech';
 const COLORS = {
   teal: '#155B52',
   cream: '#F7F5EA',
@@ -121,7 +121,18 @@ export default function MedicationResultScreen() {
   }, [photoUri]);
 
   const status = getStatusContent(scan, Boolean(photoUri));
+useEffect(() => {
+  if (scan.status !== 'done' && scan.status !== 'error') {
+    return;
+  }
 
+  Speech.stop();
+
+  Speech.speak(status.speech, {
+    language: 'ar-SA',
+    rate: 0.85,
+  });
+}, [scan.status, status.speech]);
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView
