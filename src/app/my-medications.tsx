@@ -1,12 +1,23 @@
+
 import {
   View,
   Text,
   StyleSheet,
   Pressable,
   ScrollView,
+  Image,
+  Alert,
 } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+
+import {
+  useCareState,
+  deleteMedication,
+  type Medication,
+  type Reminder,
+} from '../services/caregiver-alerts';
 
 const COLORS = {
   teal: '#155B52',
@@ -18,38 +29,131 @@ const COLORS = {
   muted: '#71847F',
 };
 
-const medicines = [
-  {
-    id: '1',
-    name: 'دواء تجريبي 1',
-    time: '09:00 صباحًا',
-    label: 'الموعد القادم',
-    color: COLORS.mint,
-    icon: '💊',
+const patientContent = (item: Reminder) => ({
+  title: 'رفيق: حان موعد دوائك ⏰',
+  body: `حان الآن موعد ${item.name}`,
+  sound: true,
+  data: {
+    daily: true,
+    medicineId: item.medicineId,
+    reminderId: item.id,
   },
-  {
-    id: '2',
-    name: 'دواء تجريبي 2',
-    time: '02:00 مساءً',
-    label: 'موعد لاحق',
-    color: COLORS.peach,
-    icon: '💊',
+});
+
+const caregiverContent = (item: Reminder) => ({
+  title: 'رفيق: تنبيه للمرافق 👥',
+  body: `حان موعد دواء المريضة: ${item.name}`,
+  sound: true,
+  data: {
+    daily: true,
+    audience: 'caregiver',
+    type: 'due',
+    medicineId: item.medicineId,
+    reminderId: item.id,
+    medicineName: item.name,
+    time: item.time,
   },
-  {
-    id: '3',
-    name: 'دواء تجريبي 3',
-    time: '08:00 مساءً',
-    label: 'موعد لاحق',
-    color: '#E8E8DC',
-    icon: '💊',
-  },
-];
+});
+
+async function rescheduleRemainingReminders(
+  reminders: Reminder[]
+) {
+  for (const item of reminders) {
+    for (const content of [
+      patientContent(item),
+      caregiverContent(item),
+    ]) {
+      await Notifications.scheduleNotificationAsync({
+        content,
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DAILY,
+          hour: item.hour,
+          minute: item.minute,
+        },
+      });
+    }
+  }
+}
 
 export default function MyMedicationsScreen() {
   const router = useRouter();
+
   const { from } = useLocalSearchParams<{ from?: string }>();
 
+  const { medications } = useCareState();
+
   const isCaregiver = from === 'caregiver';
+
+  const performDelete = async (medicine: Medication) => {
+    let dailyWasEnabled = false;
+    let notificationError = false;
+
+    // Check whether daily notifications were enabled.
+    try {
+      const scheduled =
+        await Notifications.getAllScheduledNotificationsAsync();
+
+      dailyWasEnabled = scheduled.some(
+        (item) => item.content.data?.daily === true
+      );
+
+      if (dailyWasEnabled) {
+        await Notifications.cancelAllScheduledNotificationsAsync();
+      }
+    } catch {
+      notificationError = true;
+    }
+
+    // Remove the medicine from the shared application state.
+    const remainingReminders = deleteMedication(medicine.id);
+
+    if (remainingReminders === null) {
+      Alert.alert('تنبيه', 'هذا الدواء غير موجود في القائمة.');
+      return;
+    }
+
+    // Re-create daily reminders for the medicines that remain.
+    if (dailyWasEnabled && !notificationError) {
+      try {
+        await rescheduleRemainingReminders(remainingReminders);
+      } catch {
+        notificationError = true;
+      }
+    }
+
+    let message = `تم حذف ${medicine.name} من قائمة أدوية أم أحمد.`;
+
+    if (notificationError) {
+      message +=
+        '\n\nتعذّر تحديث بعض الإشعارات. افتحي شاشة مواعيد أدويتي وأعيدي تفعيل التذكيرات.';
+    } else if (dailyWasEnabled && remainingReminders.length > 0) {
+      message += '\nتم تحديث التذكيرات للأدوية المتبقية.';
+    } else if (dailyWasEnabled) {
+      message += '\nلم تعد هناك أدوية تحتاج إلى تذكيرات.';
+    }
+
+    Alert.alert('تم الحذف', message);
+  };
+
+  const confirmDelete = (medicine: Medication) => {
+    Alert.alert(
+      'حذف الدواء',
+      `هل أنت متأكد أنك تريد حذف ${medicine.name} من قائمة أم أحمد؟ سيتم حذف مواعيده وتأكيدات الجرعات المرتبطة به أيضًا.`,
+      [
+        {
+          text: 'إلغاء',
+          style: 'cancel',
+        },
+        {
+          text: 'حذف',
+          style: 'destructive',
+          onPress: () => {
+            void performDelete(medicine);
+          },
+        },
+      ]
+    );
+  };
 
   const goToHome = () => {
     if (isCaregiver) {
@@ -70,83 +174,134 @@ export default function MyMedicationsScreen() {
             onPress={() => router.back()}
             style={styles.backButton}
             accessibilityRole="button"
-            accessibilityLabel="رجوع"
           >
-            <Text style={styles.backText}>رجوع ←</Text>
+          <Text style={styles.backText}>→ العودة</Text>
           </Pressable>
 
           <View style={styles.headerTextContainer}>
-            <Text style={styles.title}>أدويتي 💊</Text>
+            <Text style={styles.title}>
+              {isCaregiver ? 'أدوية أم أحمد 💊' : 'أدويتي 💊'}
+            </Text>
+
             <Text style={styles.subtitle}>
-              هذه قائمة الأدوية المسجلة لديك
+              هذه قائمة الأدوية المسجلة للمريضة
             </Text>
           </View>
         </View>
 
         <View style={styles.summaryCard}>
-          <Text style={styles.summaryNumber}>3</Text>
-          <Text style={styles.summaryTitle}>أدوية مسجلة</Text>
+          <Text style={styles.summaryNumber}>
+            {medications.length}
+          </Text>
+
+          <Text style={styles.summaryTitle}>
+            أدوية مسجلة
+          </Text>
+
           <Text style={styles.summaryDescription}>
-            هذه بيانات تجريبية للعرض فقط
+            الأدوية التي أضيفت إلى ملف المريضة
           </Text>
         </View>
 
-        <Text style={styles.sectionTitle}>قائمة الأدوية</Text>
+        <Text style={styles.sectionTitle}>
+          قائمة الأدوية
+        </Text>
 
-        {medicines.map((medicine) => (
-          <View key={medicine.id} style={styles.medicineCard}>
-            <View style={styles.cardTop}>
-              <View style={styles.medicineInfo}>
-                <Text style={styles.medicineName}>
-                  {medicine.name}
-                </Text>
-                <Text style={styles.medicineTime}>
-                  {medicine.time}
-                </Text>
-              </View>
+        {medications.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyIcon}>💊</Text>
 
-              <View
-                style={[
-                  styles.medicineIcon,
-                  { backgroundColor: medicine.color },
-                ]}
-              >
-                <Text style={styles.iconText}>
-                  {medicine.icon}
-                </Text>
-              </View>
-            </View>
+            <Text style={styles.emptyTitle}>
+              لا توجد أدوية مسجلة بعد
+            </Text>
 
-            <View style={styles.cardDivider} />
-
-            <View style={styles.cardBottom}>
-              <Text style={styles.medicineLabel}>
-                {medicine.label}
-              </Text>
-              <Text style={styles.clockIcon}>🕒</Text>
-            </View>
+            <Text style={styles.emptyDescription}>
+              {isCaregiver
+                ? 'يمكنك العودة إلى لوحة المرافق وإضافة الأدوية لأم أحمد.'
+                : 'ستظهر الأدوية هنا عندما يقوم المرافق بإضافتها.'}
+            </Text>
           </View>
-        ))}
+        ) : (
+          medications.map((medicine) => (
+            <View key={medicine.id} style={styles.medicineCard}>
+              <View style={styles.cardTop}>
+                <View style={styles.medicineInfo}>
+                  <Text style={styles.medicineName}>
+                    {medicine.name}
+                  </Text>
+
+                  <Text style={styles.englishName}>
+                    {medicine.englishName}
+                  </Text>
+
+                  <Text style={styles.medicineDetail}>
+                    الجرعة: {medicine.dose}
+                  </Text>
+                </View>
+
+                <Image
+                  source={medicine.image}
+                  style={styles.medicineImage}
+                  resizeMode="contain"
+                />
+              </View>
+
+              <View style={styles.cardDivider} />
+
+              <Text style={styles.scheduleTitle}>
+                مواعيد تناول الدواء
+              </Text>
+
+              {medicine.schedules.map((schedule) => (
+                <View
+                  key={schedule.id}
+                  style={styles.scheduleRow}
+                >
+                  <Text style={styles.scheduleTime}>
+                    {schedule.time}
+                  </Text>
+
+                  <Text style={styles.clockIcon}>🕒</Text>
+                </View>
+              ))}
+
+              {!!medicine.notes && (
+                <Text style={styles.notes}>
+                  ملاحظات: {medicine.notes}
+                </Text>
+              )}
+
+              {isCaregiver && (
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.deleteButton,
+                    pressed && styles.pressed,
+                  ]}
+                  onPress={() => confirmDelete(medicine)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`حذف ${medicine.name}`}
+                >
+                  <Text style={styles.deleteButtonText}>
+                    🗑 حذف الدواء
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+          ))
+        )}
 
         <View style={styles.notice}>
-          <Text style={styles.noticeTitle}>ملاحظة مهمة</Text>
+          <Text style={styles.noticeTitle}>
+            ملاحظة مهمة
+          </Text>
+
           <Text style={styles.noticeText}>
-            تأكد دائمًا من أن أسماء الأدوية ومواعيدها مطابقة للوصفة
-            الطبية المعتمدة.
+            التزمي بالجرعة والمواعيد المحددة في الوصفة الطبية.
+            عند الشك في أي دواء، استشيري الطبيب أو الصيدلي.
           </Text>
         </View>
 
-        <Pressable
-          style={styles.homeButton}
-          onPress={goToHome}
-          accessibilityRole="button"
-        >
-          <Text style={styles.homeButtonText}>
-            {isCaregiver
-              ? 'العودة إلى لوحة المرافق'
-              : 'العودة إلى الصفحة الرئيسية'}
-          </Text>
-        </Pressable>
+
 
         <Text style={styles.footer}>
           رفيق معك خطوة بخطوة 💚
@@ -192,13 +347,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   title: {
-    fontSize: 28,
+    fontSize: 27,
     fontWeight: '800',
     color: COLORS.teal,
     textAlign: 'right',
   },
   subtitle: {
-    fontSize: 15,
+    fontSize: 14,
     color: COLORS.text,
     marginTop: 7,
     textAlign: 'right',
@@ -208,85 +363,140 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     padding: 23,
     alignItems: 'center',
-    marginBottom: 30,
+    marginBottom: 28,
   },
   summaryNumber: {
-    fontSize: 42,
+    fontSize: 40,
     fontWeight: '800',
     color: COLORS.cream,
   },
   summaryTitle: {
-    fontSize: 20,
+    fontSize: 19,
     fontWeight: '700',
     color: COLORS.cream,
     marginTop: 3,
   },
   summaryDescription: {
-    fontSize: 14,
+    fontSize: 13,
     color: COLORS.mint,
-    marginTop: 9,
+    marginTop: 8,
   },
   sectionTitle: {
-    fontSize: 22,
+    fontSize: 21,
     fontWeight: '800',
     color: COLORS.teal,
     textAlign: 'right',
-    marginBottom: 15,
+    marginBottom: 14,
   },
   medicineCard: {
     backgroundColor: COLORS.white,
     borderRadius: 18,
-    padding: 19,
+    padding: 17,
     marginBottom: 14,
   },
   cardTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 12,
   },
   medicineInfo: {
     flex: 1,
     alignItems: 'flex-end',
   },
   medicineName: {
-    fontSize: 20,
+    fontSize: 19,
     fontWeight: '800',
     color: COLORS.teal,
     textAlign: 'right',
   },
-  medicineTime: {
-    fontSize: 16,
+  englishName: {
+    fontSize: 13,
+    color: COLORS.muted,
+    marginTop: 4,
+  },
+  medicineDetail: {
+    fontSize: 15,
     color: COLORS.text,
-    marginTop: 7,
+    marginTop: 8,
+    textAlign: 'right',
   },
-  medicineIcon: {
-    width: 55,
-    height: 55,
-    borderRadius: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginLeft: 14,
-  },
-  iconText: {
-    fontSize: 27,
+  medicineImage: {
+    width: 105,
+    height: 105,
+    backgroundColor: COLORS.cream,
+    borderRadius: 14,
   },
   cardDivider: {
     height: 1,
     backgroundColor: '#E9EDE8',
-    marginVertical: 15,
+    marginVertical: 14,
   },
-  cardBottom: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: 8,
-  },
-  medicineLabel: {
+  scheduleTitle: {
+    color: COLORS.teal,
     fontSize: 15,
-    color: COLORS.muted,
+    fontWeight: '700',
+    textAlign: 'right',
+    marginBottom: 8,
+  },
+  scheduleRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 6,
+  },
+  scheduleTime: {
+    color: COLORS.text,
+    fontSize: 15,
   },
   clockIcon: {
-    fontSize: 17,
+    fontSize: 16,
+  },
+  notes: {
+    color: COLORS.muted,
+    fontSize: 14,
+    textAlign: 'right',
+    marginTop: 12,
+    lineHeight: 22,
+  },
+  deleteButton: {
+    backgroundColor: '#FCE8E5',
+    borderRadius: 13,
+    minHeight: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 17,
+  },
+  deleteButtonText: {
+    color: '#A63232',
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  pressed: {
+    opacity: 0.75,
+  },
+  emptyCard: {
+    backgroundColor: COLORS.white,
+    borderRadius: 18,
+    padding: 25,
+    alignItems: 'center',
+  },
+  emptyIcon: {
+    fontSize: 35,
+  },
+  emptyTitle: {
+    color: COLORS.teal,
+    fontSize: 18,
+    fontWeight: '800',
+    marginTop: 12,
+  },
+  emptyDescription: {
+    color: COLORS.muted,
+    fontSize: 14,
+    textAlign: 'center',
+    marginTop: 8,
+    lineHeight: 22,
   },
   notice: {
     backgroundColor: '#FFF1E6',
@@ -302,29 +512,16 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   noticeText: {
-    fontSize: 15,
+    fontSize: 14,
     lineHeight: 24,
     color: COLORS.text,
     textAlign: 'right',
   },
-  homeButton: {
-    backgroundColor: COLORS.teal,
-    borderRadius: 15,
-    padding: 17,
-    minHeight: 58,
-    justifyContent: 'center',
-    marginTop: 23,
-  },
-  homeButtonText: {
-    color: COLORS.cream,
-    fontSize: 17,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
+
   footer: {
     textAlign: 'center',
     color: COLORS.teal,
-    fontSize: 15,
-    marginTop: 23,
+    fontSize: 14,
+    marginTop: 22,
   },
 });

@@ -73,9 +73,7 @@ export default function HomeScreen() {
               <Text style={styles.arrow}>←</Text>
             </Pressable>
 
-            <Text style={styles.footer}>
-              معك خطوة بخطوة، كل يوم
-            </Text>
+
           </View>
 
         </View>

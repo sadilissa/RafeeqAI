@@ -2,11 +2,11 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
-    Alert,
-    Pressable,
-    StyleSheet,
-    Text,
-    View,
+  Alert,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -14,34 +14,23 @@ const COLORS = {
   teal: '#155B52',
   cream: '#F7F5EA',
   mint: '#A8DCCB',
-  peach: '#F2B78F',
   white: '#FFFFFF',
+  text: '#284B45',
+  gray: '#71817C',
 };
 
 const roles = [
   {
     id: 'patient',
-    icon: '💊',
-    title: 'مريض',
-    description: 'إدارة أدويتي ومواعيدي',
+   icon: '👤',
+    title: 'تجربة المريض',
+    description: 'متابعة أدويتك وفحصها واستقبال التذكيرات.',
   },
   {
     id: 'caregiver',
-    icon: '🤝',
-    title: 'مرافق',
-    description: 'متابعة أدوية شخص أهتم به',
-  },
-  {
-    id: 'doctor',
-    icon: '🩺',
-    title: 'طبيب',
-    description: 'إدارة الوصفات الطبية',
-  },
-  {
-    id: 'pharmacist',
-    icon: '🏥',
-    title: 'صيدلي',
-    description: 'مراجعة الأدوية وصرفها',
+    icon: '👨‍👩‍👦',
+    title: 'تجربة المرافق',
+    description: 'إضافة أدوية المريض ومتابعة جرعاته.',
   },
 ];
 
@@ -49,39 +38,21 @@ export default function RoleSelectionScreen() {
   const router = useRouter();
   const [selectedRole, setSelectedRole] = useState<string | null>(null);
 
- const continueNext = () => {
-  if (!selectedRole) {
-    Alert.alert(
-      'اختيار المستخدم',
-      'يرجى اختيار نوع المستخدم أولًا.'
-    );
-    return;
-  }
-
-  switch (selectedRole) {
-    case 'patient':
-      router.push('/patient-home');
-      break;
-
-    case 'caregiver':
-      router.push('/caregiver-dashboard');
-      break;
-
-    case 'doctor':
-      router.push('/doctor-dashboard');
-      break;
-
-    case 'pharmacist':
-      router.push('/pharmacist-dashboard');
-      break;
-
-    default:
+  const continueNext = () => {
+    if (!selectedRole) {
       Alert.alert(
-        'خطأ',
-        'الدور المحدد غير معروف.'
+        'اختيار المستخدم',
+        'يرجى اختيار التجربة المناسبة للمتابعة.'
       );
-  }
-};
+      return;
+    }
+
+    if (selectedRole === 'patient') {
+      router.push('/patient-home');
+    } else if (selectedRole === 'caregiver') {
+      router.push('/caregiver-dashboard');
+    }
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -95,12 +66,12 @@ export default function RoleSelectionScreen() {
         </Pressable>
 
         <View style={styles.heading}>
-          <Text style={styles.title}>مرحبًا بك في رفيق</Text>
-          <Text style={styles.subtitle}>
-            كيف ستستخدم التطبيق؟
+          <Text style={styles.title}>
+            أهلًا بك في رفيق
           </Text>
-          <Text style={styles.hint}>
-            اختر الدور المناسب للمتابعة
+
+          <Text style={styles.subtitle}>
+            كيف تود استخدام التطبيق؟
           </Text>
         </View>
 
@@ -119,12 +90,22 @@ export default function RoleSelectionScreen() {
                 accessibilityRole="button"
                 accessibilityState={{ selected: isSelected }}
               >
-                <Text style={styles.roleIcon}>{role.icon}</Text>
+                <View
+                  style={[
+                    styles.iconContainer,
+                    isSelected && styles.selectedIcon,
+                  ]}
+                >
+                  <Text style={styles.roleIcon}>
+                    {role.icon}
+                  </Text>
+                </View>
 
                 <View style={styles.roleInfo}>
                   <Text style={styles.roleTitle}>
                     {role.title}
                   </Text>
+
                   <Text style={styles.roleDescription}>
                     {role.description}
                   </Text>
@@ -136,7 +117,9 @@ export default function RoleSelectionScreen() {
                     isSelected && styles.radioSelected,
                   ]}
                 >
-                  {isSelected && <View style={styles.radioDot} />}
+                  {isSelected && (
+                    <Text style={styles.checkMark}>✓</Text>
+                  )}
                 </View>
               </Pressable>
             );
@@ -146,11 +129,15 @@ export default function RoleSelectionScreen() {
         <Pressable
           style={({ pressed }) => [
             styles.continueButton,
-            pressed && { opacity: 0.8 },
+            pressed && styles.continuePressed,
           ]}
           onPress={continueNext}
+          accessibilityRole="button"
         >
-          <Text style={styles.continueText}>متابعة</Text>
+          <Text style={styles.continueText}>
+            متابعة
+          </Text>
+
           <Text style={styles.arrow}>←</Text>
         </Pressable>
 
@@ -170,8 +157,9 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 520,
     alignSelf: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 15,
+    paddingHorizontal: 22,
+    paddingTop: 12,
+    paddingBottom: 25,
   },
 
   backButton: {
@@ -181,15 +169,15 @@ const styles = StyleSheet.create({
 
   backText: {
     color: COLORS.teal,
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '600',
   },
 
   heading: {
     alignItems: 'center',
-    marginTop: 25,
-    marginBottom: 30,
-    gap: 10,
+    marginTop: 55,
+    marginBottom: 40,
+    gap: 12,
   },
 
   title: {
@@ -200,31 +188,27 @@ const styles = StyleSheet.create({
   },
 
   subtitle: {
-    color: COLORS.teal,
-    fontSize: 22,
-    fontWeight: '700',
+    color: COLORS.text,
+    fontSize: 19,
+    fontWeight: '600',
     textAlign: 'center',
-  },
-
-  hint: {
-    color: '#55736B',
-    fontSize: 16,
-    textAlign: 'center',
+    marginTop: 5,
   },
 
   rolesContainer: {
-    gap: 14,
     flex: 1,
+    justifyContent: 'center',
+    gap: 20,
   },
 
   roleCard: {
-    minHeight: 88,
     backgroundColor: COLORS.white,
-    borderRadius: 18,
+    borderRadius: 20,
     borderWidth: 2,
-    borderColor: 'transparent',
-    padding: 15,
-    flexDirection: 'row',
+    borderColor: '#E8EDE7',
+    padding: 20,
+    minHeight: 145,
+    flexDirection: 'row-reverse',
     alignItems: 'center',
     gap: 14,
   },
@@ -234,51 +218,66 @@ const styles = StyleSheet.create({
     backgroundColor: '#E8F2EB',
   },
 
+  iconContainer: {
+    width: 62,
+    height: 62,
+    borderRadius: 18,
+    backgroundColor: COLORS.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  selectedIcon: {
+    backgroundColor: COLORS.mint,
+  },
+
   roleIcon: {
-    fontSize: 32,
+    fontSize: 34,
   },
 
   roleInfo: {
     flex: 1,
-    gap: 5,
+    alignItems: 'flex-end',
+    gap: 8,
   },
 
   roleTitle: {
     color: COLORS.teal,
-    fontSize: 20,
-    fontWeight: '700',
+    fontSize: 19,
+    fontWeight: '800',
     textAlign: 'right',
   },
 
   roleDescription: {
-    color: '#55736B',
-    fontSize: 14,
+    color: COLORS.gray,
+    fontSize: 13,
+    lineHeight: 21,
     textAlign: 'right',
   },
 
   radio: {
-    width: 24,
-    height: 24,
+    width: 23,
+    height: 23,
     borderRadius: 12,
     borderWidth: 2,
-    borderColor: COLORS.teal,
+    borderColor: '#B7C8BD',
     alignItems: 'center',
     justifyContent: 'center',
   },
 
   radioSelected: {
     backgroundColor: COLORS.teal,
+    borderColor: COLORS.teal,
   },
 
-  radioDot: {
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-    backgroundColor: COLORS.cream,
+  checkMark: {
+    color: COLORS.white,
+    fontSize: 14,
+    fontWeight: '800',
   },
 
   continueButton: {
-    minHeight: 65,
+    minHeight: 62,
     backgroundColor: COLORS.teal,
     borderRadius: 18,
     flexDirection: 'row',
@@ -288,14 +287,18 @@ const styles = StyleSheet.create({
     marginTop: 20,
   },
 
+  continuePressed: {
+    opacity: 0.8,
+  },
+
   continueText: {
-    color: COLORS.cream,
-    fontSize: 21,
-    fontWeight: '700',
+    color: COLORS.white,
+    fontSize: 20,
+    fontWeight: '800',
   },
 
   arrow: {
     color: COLORS.mint,
-    fontSize: 24,
+    fontSize: 25,
   },
 });

@@ -13,12 +13,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import SpeakButton from '../components/speak-button';
 import {
   markTaken,
-  REMINDERS,
   useCareState,
   type Reminder,
 } from '../services/caregiver-alerts';
 
-// يجعل الإشعار يظهر حتى لو كان التطبيق مفتوحًا
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowBanner: true,
@@ -47,7 +45,7 @@ const patientContent = (item: Reminder, daily: boolean) => ({
 
 const caregiverContent = (item: Reminder, daily: boolean) => ({
   title: 'رفيق: تنبيه للمرافق 👥',
-  body: `حان موعد دواء المريض: ${item.name}`,
+  body: `حان موعد دواء المريضة: ${item.name}`,
   sound: true,
   data: {
     daily,
@@ -60,31 +58,40 @@ const caregiverContent = (item: Reminder, daily: boolean) => ({
 
 export default function MedicationReminders() {
   const router = useRouter();
+
   const { from } = useLocalSearchParams<{ from?: string }>();
-  const { takenIds } = useCareState();
+
+  const { takenIds, reminders } = useCareState();
+
   const [enabled, setEnabled] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const isCaregiver = from === 'caregiver';
-  const nextReminder = REMINDERS.find((item) => !takenIds.includes(item.id));
 
-  // معرفة إن كانت التذكيرات مفعّلة من قبل
+  const nextReminder = reminders.find(
+    (item) => !takenIds.includes(item.id)
+  );
+
   useEffect(() => {
     Notifications.getAllScheduledNotificationsAsync()
       .then((list) =>
-        setEnabled(list.some((item) => item.content.data?.daily === true))
+        setEnabled(
+          list.some((item) => item.content.data?.daily === true)
+        )
       )
       .catch(() => setEnabled(false));
   }, []);
 
   const askPermission = async () => {
-    const { status } = await Notifications.requestPermissionsAsync();
+    const { status } =
+      await Notifications.requestPermissionsAsync();
 
     if (status !== 'granted') {
       Alert.alert(
         'الإشعارات غير مسموحة',
         'فعّل الإشعارات من إعدادات الهاتف حتى تصلك التذكيرات.'
       );
+
       return false;
     }
 
@@ -93,17 +100,31 @@ export default function MedicationReminders() {
 
   const toggleReminders = async () => {
     if (busy) return;
+
+    if (!enabled && reminders.length === 0) {
+      Alert.alert(
+        'لا توجد أدوية',
+        'أضف دواءً واحدًا على الأقل قبل تفعيل التذكيرات.'
+      );
+      return;
+    }
+
     setBusy(true);
 
     try {
       if (enabled) {
         await Notifications.cancelAllScheduledNotificationsAsync();
+
         setEnabled(false);
-        Alert.alert('تم الإيقاف', 'لن تصلك التذكيرات اليومية.');
+
+        Alert.alert(
+          'تم الإيقاف',
+          'لن تصلك التذكيرات اليومية.'
+        );
       } else if (await askPermission()) {
         await Notifications.cancelAllScheduledNotificationsAsync();
 
-        for (const item of REMINDERS) {
+        for (const item of reminders) {
           for (const content of [
             patientContent(item, true),
             caregiverContent(item, true),
@@ -120,10 +141,17 @@ export default function MedicationReminders() {
         }
 
         setEnabled(true);
-        Alert.alert('تم التفعيل', 'ستصلك التذكيرات يوميًا في المواعيد المعروضة.');
+
+        Alert.alert(
+          'تم التفعيل',
+          'ستصلك التذكيرات يوميًا في المواعيد المسجلة.'
+        );
       }
     } catch {
-      Alert.alert('حدث خطأ', 'تعذّر ضبط التذكيرات. حاول مرة أخرى.');
+      Alert.alert(
+        'حدث خطأ',
+        'تعذّر ضبط التذكيرات. حاول مرة أخرى.'
+      );
     } finally {
       setBusy(false);
     }
@@ -131,9 +159,17 @@ export default function MedicationReminders() {
 
   const sendTest = async () => {
     try {
+      if (reminders.length === 0) {
+        Alert.alert(
+          'لا توجد أدوية',
+          'أضف دواءً أولًا لتجربة الإشعار.'
+        );
+        return;
+      }
+
       if (!(await askPermission())) return;
 
-      const item = nextReminder ?? REMINDERS[0];
+      const item = nextReminder ?? reminders[0];
 
       await Notifications.scheduleNotificationAsync({
         content: patientContent(item, false),
@@ -151,9 +187,15 @@ export default function MedicationReminders() {
         },
       });
 
-      Alert.alert('اختبار', 'سيصلك تذكير المريض ثم تنبيه المرافق خلال ثوانٍ.');
+      Alert.alert(
+        'اختبار',
+        'سيصلك تذكير المريض ثم تنبيه المرافق خلال ثوانٍ.'
+      );
     } catch {
-      Alert.alert('حدث خطأ', 'تعذّر إرسال الإشعار التجريبي.');
+      Alert.alert(
+        'حدث خطأ',
+        'تعذّر إرسال الإشعار التجريبي.'
+      );
     }
   };
 
@@ -164,14 +206,18 @@ export default function MedicationReminders() {
       await Notifications.scheduleNotificationAsync({
         content: {
           title: 'رفيق: تنبيه للمرافق 👥',
-          body: `أكّد المريض تناول ${item.name}`,
+          body: `أكّدت المريضة تناول ${item.name}`,
           sound: true,
-          data: { audience: 'caregiver', type: 'taken' },
+          data: {
+            audience: 'caregiver',
+            type: 'taken',
+          },
         },
         trigger: null,
       });
     } catch {
-      // التسجيل محفوظ في لوحة المرافق حتى لو تعذّر الإشعار
+      // يبقى تسجيل الجرعة محفوظًا في لوحة المرافق
+      // حتى لو تعذّر إرسال الإشعار.
     }
   };
 
@@ -199,24 +245,47 @@ export default function MedicationReminders() {
         </Pressable>
 
         <Text style={styles.title}>تذكيراتي ⏰</Text>
-        <Text style={styles.subtitle}>مواعيد تجريبية للعرض فقط</Text>
+
+        <Text style={styles.subtitle}>
+          مواعيد الأدوية المسجلة
+        </Text>
 
         <View style={styles.nextCard}>
           {nextReminder ? (
             <>
-              <Text style={styles.nextLabel}>موعد الدواء القادم</Text>
-              <Text style={styles.nextTime}>{nextReminder.time}</Text>
-              <Text style={styles.nextName}>{nextReminder.name}</Text>
+              <Text style={styles.nextLabel}>
+                موعد الدواء القادم
+              </Text>
+
+              <Text style={styles.nextTime}>
+                {nextReminder.time}
+              </Text>
+
+              <Text style={styles.nextName}>
+                {nextReminder.name}
+              </Text>
+
+              {!!nextReminder.dose && (
+                <Text style={styles.nextDose}>
+                  الجرعة: {nextReminder.dose}
+                </Text>
+              )}
             </>
           ) : (
-            <Text style={styles.nextName}>✓ سجّلت جميع أدوية اليوم</Text>
+            <Text style={styles.nextName}>
+              {reminders.length === 0
+                ? 'لا توجد أدوية مسجلة'
+                : '✓ سجّلت جميع أدوية اليوم'}
+            </Text>
           )}
 
           <SpeakButton
             text={
               nextReminder
                 ? `موعد الدواء القادم: ${nextReminder.name}، الساعة ${nextReminder.time}`
-                : 'سجّلت جميع أدوية اليوم'
+                : reminders.length === 0
+                  ? 'لا توجد أدوية مسجلة'
+                  : 'سجّلت جميع أدوية اليوم'
             }
           />
 
@@ -232,7 +301,9 @@ export default function MedicationReminders() {
           </Pressable>
 
           <Text style={styles.stateText}>
-            {enabled ? '✓ التذكيرات مفعّلة' : 'التذكيرات غير مفعّلة'}
+            {enabled
+              ? '✓ التذكيرات مفعّلة'
+              : 'التذكيرات غير مفعّلة'}
           </Text>
         </View>
 
@@ -241,41 +312,69 @@ export default function MedicationReminders() {
           onPress={sendTest}
           accessibilityRole="button"
         >
-          <Text style={styles.testText}>تجربة إشعار الآن</Text>
+          <Text style={styles.testText}>
+            تجربة إشعار الآن
+          </Text>
         </Pressable>
 
         <Text style={styles.sectionTitle}>جدول اليوم</Text>
 
-        {REMINDERS.map((item) => {
-          const taken = takenIds.includes(item.id);
+        {reminders.length === 0 ? (
+          <View style={styles.card}>
+            <Text style={styles.emptyText}>
+              لا توجد مواعيد لعرضها حاليًا.
+            </Text>
+          </View>
+        ) : (
+          reminders.map((item) => {
+            const taken = takenIds.includes(item.id);
 
-          return (
-            <View key={item.id} style={styles.card}>
-              <View style={styles.cardHeader}>
-                <View style={styles.cardInfo}>
-                  <Text style={styles.cardName}>{item.name}</Text>
-                  <Text style={styles.cardTime}>{item.time}</Text>
+            return (
+              <View key={item.id} style={styles.card}>
+                <View style={styles.cardHeader}>
+                  <View style={styles.cardInfo}>
+                    <Text style={styles.cardName}>
+                      {item.name}
+                    </Text>
+
+                    <Text style={styles.cardTime}>
+                      {item.time}
+                    </Text>
+
+                    {!!item.dose && (
+                      <Text style={styles.cardTime}>
+                        الجرعة: {item.dose}
+                      </Text>
+                    )}
+                  </View>
+
+                  <View
+                    style={[
+                      styles.status,
+                      taken && styles.statusTaken,
+                    ]}
+                  >
+                    <Text style={styles.statusText}>
+                      {taken ? '✓ تم التسجيل' : '⏳ بالانتظار'}
+                    </Text>
+                  </View>
                 </View>
 
-                <View style={[styles.status, taken && styles.statusTaken]}>
-                  <Text style={styles.statusText}>
-                    {taken ? '✓ تم التسجيل' : '⏳ بالانتظار'}
-                  </Text>
-                </View>
+                {!taken && !isCaregiver && (
+                  <Pressable
+                    style={styles.takenButton}
+                    onPress={() => confirmTaken(item)}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.takenText}>
+                      تناولت الدواء
+                    </Text>
+                  </Pressable>
+                )}
               </View>
-
-              {!taken && !isCaregiver && (
-                <Pressable
-                  style={styles.takenButton}
-                  onPress={() => confirmTaken(item)}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.takenText}>تناولت الدواء</Text>
-                </Pressable>
-              )}
-            </View>
-          );
-        })}
+            );
+          })
+        )}
 
         <Pressable
           style={styles.homeButton}
@@ -294,32 +393,183 @@ export default function MedicationReminders() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: COLORS.cream },
-  container: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 22, paddingBottom: 35 },
-  backButton: { alignSelf: 'flex-start', backgroundColor: COLORS.mint, paddingHorizontal: 15, borderRadius: 12, minHeight: 48, justifyContent: 'center' },
-  backText: { color: COLORS.teal, fontSize: 16, fontWeight: '700' },
-  title: { color: COLORS.teal, fontSize: 28, fontWeight: '800', textAlign: 'right', marginTop: 18 },
-  subtitle: { color: COLORS.text, fontSize: 16, textAlign: 'right', marginTop: 7, marginBottom: 22 },
-  nextCard: { backgroundColor: COLORS.teal, borderRadius: 23, padding: 23, marginBottom: 14 },
-  nextLabel: { color: COLORS.mint, fontSize: 17, textAlign: 'right' },
-  nextTime: { color: COLORS.cream, fontSize: 32, fontWeight: '800', textAlign: 'right', marginTop: 13 },
-  nextName: { color: COLORS.cream, fontSize: 22, fontWeight: '700', textAlign: 'right', marginTop: 8 },
-  toggleButton: { backgroundColor: COLORS.cream, borderRadius: 13, minHeight: 58, justifyContent: 'center', marginTop: 20 },
-  toggleText: { color: COLORS.teal, fontSize: 19, fontWeight: '700', textAlign: 'center' },
-  stateText: { color: COLORS.mint, fontSize: 16, textAlign: 'center', marginTop: 12 },
-  testButton: { backgroundColor: COLORS.peach, borderRadius: 16, minHeight: 58, justifyContent: 'center', marginBottom: 30 },
-  testText: { color: COLORS.teal, fontSize: 18, fontWeight: '800', textAlign: 'center' },
-  sectionTitle: { color: COLORS.teal, fontSize: 22, fontWeight: '800', textAlign: 'right', marginBottom: 16 },
-  card: { backgroundColor: COLORS.white, borderRadius: 16, padding: 18, marginBottom: 12, gap: 14 },
-  cardHeader: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
-  cardInfo: { flex: 1, alignItems: 'flex-end' },
-  cardName: { color: COLORS.teal, fontSize: 20, fontWeight: '700' },
-  cardTime: { color: COLORS.text, fontSize: 17, marginTop: 5 },
-  status: { backgroundColor: '#F1F0E9', paddingHorizontal: 13, paddingVertical: 9, borderRadius: 10 },
-  statusTaken: { backgroundColor: COLORS.mint },
-  statusText: { color: COLORS.teal, fontSize: 15, fontWeight: '700' },
-  takenButton: { backgroundColor: COLORS.soft, borderRadius: 14, minHeight: 56, justifyContent: 'center' },
-  takenText: { color: COLORS.teal, fontSize: 18, fontWeight: '800', textAlign: 'center' },
-  homeButton: { backgroundColor: COLORS.teal, borderRadius: 15, minHeight: 58, justifyContent: 'center', marginTop: 18 },
-  homeText: { color: COLORS.cream, fontSize: 18, fontWeight: '700', textAlign: 'center' },
+  safeArea: {
+    flex: 1,
+    backgroundColor: COLORS.cream,
+  },
+  container: {
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
+    padding: 22,
+    paddingBottom: 35,
+  },
+  backButton: {
+    alignSelf: 'flex-start',
+    backgroundColor: COLORS.mint,
+    paddingHorizontal: 15,
+    borderRadius: 12,
+    minHeight: 48,
+    justifyContent: 'center',
+  },
+  backText: {
+    color: COLORS.teal,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  title: {
+    color: COLORS.teal,
+    fontSize: 28,
+    fontWeight: '800',
+    textAlign: 'right',
+    marginTop: 18,
+  },
+  subtitle: {
+    color: COLORS.text,
+    fontSize: 16,
+    textAlign: 'right',
+    marginTop: 7,
+    marginBottom: 22,
+  },
+  nextCard: {
+    backgroundColor: COLORS.teal,
+    borderRadius: 23,
+    padding: 23,
+    marginBottom: 14,
+  },
+  nextLabel: {
+    color: COLORS.mint,
+    fontSize: 17,
+    textAlign: 'right',
+  },
+  nextTime: {
+    color: COLORS.cream,
+    fontSize: 32,
+    fontWeight: '800',
+    textAlign: 'right',
+    marginTop: 13,
+  },
+  nextName: {
+    color: COLORS.cream,
+    fontSize: 22,
+    fontWeight: '700',
+    textAlign: 'right',
+    marginTop: 8,
+  },
+  nextDose: {
+    color: COLORS.mint,
+    fontSize: 16,
+    textAlign: 'right',
+    marginTop: 7,
+  },
+  toggleButton: {
+    backgroundColor: COLORS.cream,
+    borderRadius: 13,
+    minHeight: 58,
+    justifyContent: 'center',
+    marginTop: 20,
+  },
+  toggleText: {
+    color: COLORS.teal,
+    fontSize: 19,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  stateText: {
+    color: COLORS.mint,
+    fontSize: 16,
+    textAlign: 'center',
+    marginTop: 12,
+  },
+  testButton: {
+    backgroundColor: COLORS.peach,
+    borderRadius: 16,
+    minHeight: 58,
+    justifyContent: 'center',
+    marginBottom: 30,
+  },
+  testText: {
+    color: COLORS.teal,
+    fontSize: 18,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  sectionTitle: {
+    color: COLORS.teal,
+    fontSize: 22,
+    fontWeight: '800',
+    textAlign: 'right',
+    marginBottom: 16,
+  },
+  card: {
+    backgroundColor: COLORS.white,
+    borderRadius: 16,
+    padding: 18,
+    marginBottom: 12,
+    gap: 14,
+  },
+  cardHeader: {
+    flexDirection: 'row-reverse',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 10,
+  },
+  cardInfo: {
+    flex: 1,
+    alignItems: 'flex-end',
+  },
+  cardName: {
+    color: COLORS.teal,
+    fontSize: 20,
+    fontWeight: '700',
+  },
+  cardTime: {
+    color: COLORS.text,
+    fontSize: 17,
+    marginTop: 5,
+  },
+  status: {
+    backgroundColor: '#F1F0E9',
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    borderRadius: 10,
+  },
+  statusTaken: {
+    backgroundColor: COLORS.mint,
+  },
+  statusText: {
+    color: COLORS.teal,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  takenButton: {
+    backgroundColor: COLORS.soft,
+    borderRadius: 14,
+    minHeight: 56,
+    justifyContent: 'center',
+  },
+  takenText: {
+    color: COLORS.teal,
+    fontSize: 18,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  emptyText: {
+    color: COLORS.text,
+    fontSize: 16,
+    textAlign: 'center',
+  },
+  homeButton: {
+    backgroundColor: COLORS.teal,
+    borderRadius: 15,
+    minHeight: 58,
+    justifyContent: 'center',
+    marginTop: 18,
+  },
+  homeText: {
+    color: COLORS.cream,
+    fontSize: 18,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
 });
