@@ -2,6 +2,7 @@ import * as Notifications from 'expo-notifications';
 import { Stack } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { useEffect } from 'react';
+import { addDueAlert } from '../services/caregiver-alerts';
 
 const speakReminder = (body: string | null) => {
   if (!body) return;
@@ -13,14 +14,32 @@ const speakReminder = (body: string | null) => {
   });
 };
 
+// تنبيه المرافق يُسجَّل في لوحته ولا يُقرأ، حتى لا يقطع صوت تذكير المريض
+const handleNotification = (notification: Notifications.Notification) => {
+  const { content, identifier } = notification.request;
+  const data = content.data;
+
+  if (data?.audience !== 'caregiver') {
+    speakReminder(content.body);
+    return;
+  }
+
+  if (data.type === 'due') {
+    addDueAlert(
+      `${identifier}-${notification.date}`,
+      String(data.medicineName),
+      String(data.time),
+    );
+  }
+};
+
 export default function RootLayout() {
   const response = Notifications.useLastNotificationResponse();
 
   // التطبيق مفتوح ووصل الإشعار
   useEffect(() => {
-    const subscription = Notifications.addNotificationReceivedListener(
-      (notification) => speakReminder(notification.request.content.body)
-    );
+    const subscription =
+      Notifications.addNotificationReceivedListener(handleNotification);
 
     return () => subscription.remove();
   }, []);
@@ -28,7 +47,7 @@ export default function RootLayout() {
   // المستخدم ضغط على الإشعار
   useEffect(() => {
     if (response) {
-      speakReminder(response.notification.request.content.body);
+      handleNotification(response.notification);
     }
   }, [response]);
 

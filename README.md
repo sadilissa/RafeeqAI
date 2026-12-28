@@ -54,3 +54,22 @@ Join our community of developers creating universal apps.
 
 - [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
 - [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+# Rafeeq AI
+
+## التشغيل
+```
+npm install
+npx expo start
+```
+
+## ربط الخادم
+- انسخي `.env.example` باسم `.env` واكتبي عنوان Flask، ثم شغّلي `npx expo start -c`.
+- كود الربط: `src/services/api.ts`، وتستدعيه `src/app/medication-result.tsx`.
+- اقتراح يحتاج تأكيدًا: `POST /predict`، صورة `multipart/form-data` باسم `image`.
+- الرد: `{ "medicine_id": "modex", "confidence": 0.93 }`
+- القيم: `trufen_extra`، `micropirin_100`، `modex`، `unknown`. الثقة الأقل من 0.8 تُعامل كـ `unknown`.
+
+## ملاحظات
+- البيانات تجريبية، ولا تُحفظ بعد إغلاق التطبيق.
+- تنبيهات المرافق محاكاة على جهاز واحد، ولم تُختبر بعد.
+- وصفة الطبيب لا تصل بعد للصيدلي أو المريض، وشاشة السجل والمخزون لم تُبنَ.
