@@ -1,0 +1,423 @@
+import * as Notifications from 'expo-notifications';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import SpeakButton from '../components/speak-button';
+
+// يجعل الإشعار يظهر حتى لو كان التطبيق مفتوحًا
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
+
+const COLORS = {
+  teal: '#155B52',
+  cream: '#F7F5EA',
+  mint: '#A8DCCB',
+  peach: '#F2B78F',
+  white: '#FFFFFF',
+  text: '#284B45',
+  soft: '#DCE9E4',
+};
+
+const reminders = [
+  { id: '1', name: 'دواء تجريبي 1', time: '09:00 صباحًا', hour: 9, minute: 0 },
+  { id: '2', name: 'دواء تجريبي 2', time: '02:00 ظهرًا', hour: 14, minute: 0 },
+  { id: '3', name: 'دواء تجريبي 3', time: '08:00 مساءً', hour: 20, minute: 0 },
+];
+
+export default function MedicationReminders() {
+  const router = useRouter();
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const [takenIds, setTakenIds] = useState<string[]>([]);
+  const [enabled, setEnabled] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const isCaregiver = from === 'caregiver';
+  const nextReminder = reminders.find((item) => !takenIds.includes(item.id));
+
+  // معرفة إن كانت التذكيرات مفعّلة من قبل
+  useEffect(() => {
+    Notifications.getAllScheduledNotificationsAsync()
+      .then((list) =>
+        setEnabled(list.some((item) => item.content.data?.daily === true))
+      )
+      .catch(() => setEnabled(false));
+  }, []);
+
+  const askPermission = async () => {
+    const { status } = await Notifications.requestPermissionsAsync();
+
+    if (status !== 'granted') {
+      Alert.alert(
+        'الإشعارات غير مسموحة',
+        'فعّل الإشعارات من إعدادات الهاتف حتى تصلك التذكيرات.'
+      );
+      return false;
+    }
+
+    return true;
+  };
+
+  const toggleReminders = async () => {
+    if (busy) return;
+    setBusy(true);
+
+    try {
+      if (enabled) {
+        await Notifications.cancelAllScheduledNotificationsAsync();
+        setEnabled(false);
+        Alert.alert('تم الإيقاف', 'لن تصلك التذكيرات اليومية.');
+      } else if (await askPermission()) {
+        await Notifications.cancelAllScheduledNotificationsAsync();
+
+        for (const item of reminders) {
+          await Notifications.scheduleNotificationAsync({
+            content: {
+              title: 'رفيق: حان موعد دوائك ⏰',
+              body: `حان الآن موعد ${item.name}`,
+              sound: true,
+              data: { daily: true },
+            },
+            trigger: {
+              type: Notifications.SchedulableTriggerInputTypes.DAILY,
+              hour: item.hour,
+              minute: item.minute,
+            },
+          });
+        }
+
+        setEnabled(true);
+        Alert.alert('تم التفعيل', 'ستصلك التذكيرات يوميًا في المواعيد المعروضة.');
+      }
+    } catch {
+      Alert.alert('حدث خطأ', 'تعذّر ضبط التذكيرات. حاول مرة أخرى.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sendTest = async () => {
+    try {
+      if (!(await askPermission())) return;
+
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title: 'رفيق: حان موعد دوائك ⏰',
+          body: `حان الآن موعد ${(nextReminder ?? reminders[0]).name}`,
+          sound: true,
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+          seconds: 5,
+        },
+      });
+
+      Alert.alert('اختبار', 'سيصلك الإشعار بعد 5 ثوانٍ.');
+    } catch {
+      Alert.alert('حدث خطأ', 'تعذّر إرسال الإشعار التجريبي.');
+    }
+  };
+
+  const goToHome = () => {
+    if (isCaregiver) {
+      router.dismissTo('/caregiver-dashboard');
+    } else {
+      router.dismissTo('/patient-home');
+    }
+  };
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView
+        contentContainerStyle={styles.container}
+        showsVerticalScrollIndicator={false}
+      >
+        <Pressable
+          onPress={() => router.back()}
+          style={styles.backButton}
+          accessibilityRole="button"
+          accessibilityLabel="رجوع"
+        >
+          <Text style={styles.backText}>رجوع ←</Text>
+        </Pressable>
+
+        <Text style={styles.title}>تذكيراتي ⏰</Text>
+        <Text style={styles.subtitle}>مواعيد تجريبية للعرض فقط</Text>
+
+        <View style={styles.nextCard}>
+          {nextReminder ? (
+            <>
+              <Text style={styles.nextLabel}>موعد الدواء القادم</Text>
+              <Text style={styles.nextTime}>{nextReminder.time}</Text>
+              <Text style={styles.nextName}>{nextReminder.name}</Text>
+            </>
+          ) : (
+            <Text style={styles.nextName}>✓ سجّلت جميع أدوية اليوم</Text>
+          )}
+
+          <SpeakButton
+            text={
+              nextReminder
+                ? `موعد الدواء القادم: ${nextReminder.name}، الساعة ${nextReminder.time}`
+                : 'سجّلت جميع أدوية اليوم'
+            }
+          />
+
+          <Pressable
+            style={styles.toggleButton}
+            onPress={toggleReminders}
+            disabled={busy}
+            accessibilityRole="button"
+          >
+            <Text style={styles.toggleText}>
+              {enabled ? '🔕 إيقاف التذكيرات' : '🔔 تفعيل التذكيرات'}
+            </Text>
+          </Pressable>
+
+          <Text style={styles.stateText}>
+            {enabled ? '✓ التذكيرات مفعّلة' : 'التذكيرات غير مفعّلة'}
+          </Text>
+        </View>
+
+        <Pressable
+          style={styles.testButton}
+          onPress={sendTest}
+          accessibilityRole="button"
+        >
+          <Text style={styles.testText}>تجربة إشعار الآن</Text>
+        </Pressable>
+
+        <Text style={styles.sectionTitle}>جدول اليوم</Text>
+
+        {reminders.map((item) => {
+          const taken = takenIds.includes(item.id);
+
+          return (
+            <View key={item.id} style={styles.card}>
+              <View style={styles.cardHeader}>
+                <View style={styles.cardInfo}>
+                  <Text style={styles.cardName}>{item.name}</Text>
+                  <Text style={styles.cardTime}>{item.time}</Text>
+                </View>
+
+                <View style={[styles.status, taken && styles.statusTaken]}>
+                  <Text style={styles.statusText}>
+                    {taken ? '✓ تم التسجيل' : '⏳ بالانتظار'}
+                  </Text>
+                </View>
+              </View>
+
+              {!taken && (
+                <Pressable
+                  style={styles.takenButton}
+                  onPress={() =>
+                    setTakenIds((current) => [...current, item.id])
+                  }
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.takenText}>تناولت الدواء</Text>
+                </Pressable>
+              )}
+            </View>
+          );
+        })}
+
+        <Pressable
+          style={styles.homeButton}
+          onPress={goToHome}
+          accessibilityRole="button"
+        >
+          <Text style={styles.homeText}>
+            {isCaregiver
+              ? 'العودة إلى لوحة المرافق'
+              : 'العودة إلى الصفحة الرئيسية'}
+          </Text>
+        </Pressable>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: COLORS.cream,
+  },
+  container: {
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
+    padding: 22,
+    paddingBottom: 35,
+  },
+  backButton: {
+    alignSelf: 'flex-start',
+    backgroundColor: COLORS.mint,
+    paddingHorizontal: 15,
+    borderRadius: 12,
+    minHeight: 48,
+    justifyContent: 'center',
+  },
+  backText: {
+    color: COLORS.teal,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  title: {
+    color: COLORS.teal,
+    fontSize: 28,
+    fontWeight: '800',
+    textAlign: 'right',
+    marginTop: 18,
+  },
+  subtitle: {
+    color: COLORS.text,
+    fontSize: 16,
+    textAlign: 'right',
+    marginTop: 7,
+    marginBottom: 22,
+  },
+  nextCard: {
+    backgroundColor: COLORS.teal,
+    borderRadius: 23,
+    padding: 23,
+    marginBottom: 14,
+  },
+  nextLabel: {
+    color: COLORS.mint,
+    fontSize: 17,
+    textAlign: 'right',
+  },
+  nextTime: {
+    color: COLORS.cream,
+    fontSize: 32,
+    fontWeight: '800',
+    textAlign: 'right',
+    marginTop: 13,
+  },
+  nextName: {
+    color: COLORS.cream,
+    fontSize: 22,
+    fontWeight: '700',
+    textAlign: 'right',
+    marginTop: 8,
+  },
+  toggleButton: {
+    backgroundColor: COLORS.cream,
+    borderRadius: 13,
+    minHeight: 58,
+    justifyContent: 'center',
+    marginTop: 20,
+  },
+  toggleText: {
+    color: COLORS.teal,
+    fontSize: 19,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  stateText: {
+    color: COLORS.mint,
+    fontSize: 16,
+    textAlign: 'center',
+    marginTop: 12,
+  },
+  testButton: {
+    backgroundColor: COLORS.peach,
+    borderRadius: 16,
+    minHeight: 58,
+    justifyContent: 'center',
+    marginBottom: 30,
+  },
+  testText: {
+    color: COLORS.teal,
+    fontSize: 18,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  sectionTitle: {
+    color: COLORS.teal,
+    fontSize: 22,
+    fontWeight: '800',
+    textAlign: 'right',
+    marginBottom: 16,
+  },
+  card: {
+    backgroundColor: COLORS.white,
+    borderRadius: 16,
+    padding: 18,
+    marginBottom: 12,
+    gap: 14,
+  },
+  cardHeader: {
+    flexDirection: 'row-reverse',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 10,
+  },
+  cardInfo: {
+    flex: 1,
+    alignItems: 'flex-end',
+  },
+  cardName: {
+    color: COLORS.teal,
+    fontSize: 20,
+    fontWeight: '700',
+  },
+  cardTime: {
+    color: COLORS.text,
+    fontSize: 17,
+    marginTop: 5,
+  },
+  status: {
+    backgroundColor: '#F1F0E9',
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    borderRadius: 10,
+  },
+  statusTaken: {
+    backgroundColor: COLORS.mint,
+  },
+  statusText: {
+    color: COLORS.teal,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  takenButton: {
+    backgroundColor: COLORS.soft,
+    borderRadius: 14,
+    minHeight: 56,
+    justifyContent: 'center',
+  },
+  takenText: {
+    color: COLORS.teal,
+    fontSize: 18,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  homeButton: {
+    backgroundColor: COLORS.teal,
+    borderRadius: 15,
+    minHeight: 58,
+    justifyContent: 'center',
+    marginTop: 18,
+  },
+  homeText: {
+    color: COLORS.cream,
+    fontSize: 18,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+});

@@ -1,0 +1,330 @@
+import {
+  View,
+  Text,
+  StyleSheet,
+  Pressable,
+  ScrollView,
+  Image,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import SpeakButton from '../components/speak-button';
+
+const COLORS = {
+  teal: '#155B52',
+  cream: '#F7F5EA',
+  mint: '#A8DCCB',
+  peach: '#F2B78F',
+  white: '#FFFFFF',
+  text: '#284B45',
+};
+
+export default function MedicationResultScreen() {
+  const router = useRouter();
+  const { photoUri } = useLocalSearchParams<{ photoUri: string }>();
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView
+        contentContainerStyle={styles.container}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.header}>
+          <Pressable
+            style={styles.backButton}
+            onPress={() => router.back()}
+          >
+            <Text style={styles.backButtonText}>رجوع ←</Text>
+          </Pressable>
+
+          <View style={styles.headerText}>
+            <Text style={styles.title}>نتيجة الفحص</Text>
+            <Text style={styles.subtitle}>
+              مراجعة صورة الدواء
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.successIcon}>
+          <Text style={styles.successEmoji}>📷</Text>
+        </View>
+
+        <Text style={styles.mainTitle}>تم التقاط الصورة بنجاح</Text>
+        <Text style={styles.mainDescription}>
+          أصبحت الصورة جاهزة للمعالجة والتعرّف على الدواء.
+        </Text>
+
+        <Text style={styles.sectionTitle}>الصورة الملتقطة</Text>
+
+        <View style={styles.imageContainer}>
+          {photoUri ? (
+            <Image
+              source={{ uri: photoUri }}
+              style={styles.previewImage}
+              resizeMode="contain"
+            />
+          ) : (
+            <View style={styles.noImage}>
+              <Text style={styles.noImageText}>
+                لا توجد صورة متاحة
+              </Text>
+            </View>
+          )}
+        </View>
+
+        <View style={styles.statusCard}>
+          <View style={styles.statusHeader}>
+            <Text style={styles.statusIcon}>⏳</Text>
+            <Text style={styles.statusTitle}>بانتظار تحليل الصورة</Text>
+          </View>
+
+          <Text style={styles.statusDescription}>
+            لم يتم التعرف على الدواء بعد. نحتاج إلى ربط خدمة الذكاء
+            الاصطناعي حتى نتمكن من تحليل الصورة وعرض المعلومات.
+          </Text>
+
+          <View style={styles.statusLabel}>
+            <Text style={styles.statusLabelText}>
+              الفحص غير مكتمل
+            </Text>
+          </View>
+
+          <SpeakButton
+            text={
+              photoUri
+                ? 'تم التقاط الصورة، لكن لم يتم التعرف على الدواء بعد. لا تعتمد على هذه الشاشة لتحديد الدواء أو جرعته. ارجع إلى الوصفة الطبية أو الصيدلي.'
+                : 'لا توجد صورة متاحة. أعد تصوير الدواء.'
+            }
+          />
+        </View>
+
+        <View style={styles.notice}>
+          <Text style={styles.noticeTitle}>تنبيه مهم</Text>
+          <Text style={styles.noticeText}>
+            لا تستخدم هذه الشاشة لتحديد الدواء أو جرعته. يجب التأكد
+            من معلومات الدواء بالرجوع إلى الوصفة الطبية أو الصيدلي.
+          </Text>
+        </View>
+
+        <Pressable
+          style={styles.primaryButton}
+          onPress={() => router.back()}
+        >
+          <Text style={styles.primaryButtonText}>
+            إعادة تصوير الدواء
+          </Text>
+        </Pressable>
+
+        <Pressable
+          style={styles.secondaryButton}
+          onPress={() => router.dismissTo('/patient-home')}
+        >
+          <Text style={styles.secondaryButtonText}>
+            العودة إلى الصفحة الرئيسية
+          </Text>
+        </Pressable>
+
+        <Text style={styles.footer}>
+          رفيق معك خطوة بخطوة 💚
+        </Text>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: COLORS.cream,
+  },
+  container: {
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
+    padding: 20,
+    paddingBottom: 35,
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 25,
+  },
+  headerText: {
+    flex: 1,
+    alignItems: 'flex-end',
+  },
+  title: {
+    fontSize: 27,
+    fontWeight: '800',
+    color: COLORS.teal,
+    textAlign: 'right',
+  },
+  subtitle: {
+    fontSize: 15,
+    color: COLORS.text,
+    marginTop: 7,
+    textAlign: 'right',
+  },
+  backButton: {
+    backgroundColor: COLORS.mint,
+    paddingHorizontal: 15,
+    paddingVertical: 12,
+    borderRadius: 12,
+    minHeight: 46,
+    justifyContent: 'center',
+  },
+  backButtonText: {
+    color: COLORS.teal,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  successIcon: {
+    width: 78,
+    height: 78,
+    borderRadius: 39,
+    backgroundColor: COLORS.mint,
+    alignSelf: 'center',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  successEmoji: {
+    fontSize: 38,
+  },
+  mainTitle: {
+    fontSize: 23,
+    fontWeight: '800',
+    color: COLORS.teal,
+    textAlign: 'center',
+    marginTop: 18,
+  },
+  mainDescription: {
+    color: COLORS.text,
+    fontSize: 16,
+    lineHeight: 25,
+    textAlign: 'center',
+    marginTop: 9,
+    marginBottom: 27,
+  },
+  sectionTitle: {
+    fontSize: 21,
+    fontWeight: '800',
+    color: COLORS.teal,
+    textAlign: 'right',
+    marginBottom: 13,
+  },
+  imageContainer: {
+    height: 260,
+    borderRadius: 20,
+    overflow: 'hidden',
+    backgroundColor: COLORS.white,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  previewImage: {
+    width: '100%',
+    height: '100%',
+  },
+  noImage: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  noImageText: {
+    color: COLORS.text,
+    fontSize: 16,
+  },
+  statusCard: {
+    backgroundColor: COLORS.white,
+    borderRadius: 18,
+    padding: 19,
+    marginTop: 22,
+  },
+  statusHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 10,
+  },
+  statusIcon: {
+    fontSize: 23,
+  },
+  statusTitle: {
+    color: COLORS.teal,
+    fontSize: 19,
+    fontWeight: '800',
+  },
+  statusDescription: {
+    color: COLORS.text,
+    fontSize: 15,
+    lineHeight: 25,
+    textAlign: 'right',
+    marginTop: 13,
+  },
+  statusLabel: {
+    alignSelf: 'flex-end',
+    backgroundColor: '#FFF1E6',
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    borderRadius: 10,
+    marginTop: 15,
+  },
+  statusLabelText: {
+    color: COLORS.text,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  notice: {
+    backgroundColor: '#FFF1E6',
+    borderRadius: 16,
+    padding: 17,
+    marginTop: 18,
+  },
+  noticeTitle: {
+    color: COLORS.teal,
+    fontSize: 17,
+    fontWeight: '800',
+    textAlign: 'right',
+    marginBottom: 8,
+  },
+  noticeText: {
+    color: COLORS.text,
+    fontSize: 14,
+    lineHeight: 24,
+    textAlign: 'right',
+  },
+  primaryButton: {
+    backgroundColor: COLORS.teal,
+    borderRadius: 15,
+    padding: 17,
+    minHeight: 58,
+    justifyContent: 'center',
+    marginTop: 23,
+  },
+  primaryButtonText: {
+    color: COLORS.white,
+    fontSize: 17,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  secondaryButton: {
+    backgroundColor: COLORS.mint,
+    borderRadius: 15,
+    padding: 17,
+    minHeight: 58,
+    justifyContent: 'center',
+    marginTop: 12,
+  },
+  secondaryButtonText: {
+    color: COLORS.teal,
+    fontSize: 16,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  footer: {
+    color: COLORS.teal,
+    fontSize: 15,
+    textAlign: 'center',
+    marginTop: 23,
+  },
+});

@@ -1,98 +1,213 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
+import { useRouter } from 'expo-router';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import RafiqLogo from '@/components/rafiq-logo';
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
+const COLORS = {
+  teal: '#155B52',
+  cream: '#F7F5EA',
+  mint: '#A8DCCB',
+  peach: '#F2B78F',
+  text: '#284B45',
+};
 
 export default function HomeScreen() {
+  const router = useRouter();
+
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.container}>
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
+          <View style={styles.topLabel}>
+            <View style={styles.statusDot} />
+            <Text style={styles.topLabelText}>
+              رفيقك الصحي الذكي
+            </Text>
+          </View>
 
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
+          <View style={styles.hero}>
+            <View style={styles.logoContainer}>
+              <RafiqLogo size={180} />
+            </View>
 
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+            <Text style={styles.appName}>رفيق</Text>
+
+            <Text style={styles.englishName}>
+              RAFEEQ AI
+            </Text>
+
+            <Text style={styles.headline}>
+              صحتك تستحق{'\n'}اهتمامًا أسهل
+            </Text>
+
+            <Text style={styles.description}>
+              رفيقك الذكي لإدارة أدويتك اليومية،
+              وتذكيرك بمواعيدها، ومساعدتك على
+              استخدامها بثقة واستقلالية.
+            </Text>
+          </View>
+
+          <View style={styles.bottomSection}>
+            <Pressable
+              style={({ pressed }) => [
+                styles.startButton,
+                pressed && styles.buttonPressed,
+              ]}
+              onPress={() => router.push('/role-selection')}
+              accessibilityRole="button"
+            >
+              <Text style={styles.startButtonText}>
+                ابدأ الآن
+              </Text>
+              <Text style={styles.arrow}>←</Text>
+            </Pressable>
+
+            <Text style={styles.footer}>
+              معك خطوة بخطوة، كل يوم
+            </Text>
+          </View>
+
+        </View>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
   safeArea: {
     flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
+    backgroundColor: COLORS.cream,
   },
-  heroSection: {
+
+  scrollContent: {
+    flexGrow: 1,
+    alignItems: 'center',
+  },
+
+  container: {
+    width: '100%',
+    maxWidth: 520,
+    flex: 1,
+    paddingHorizontal: 28,
+    paddingVertical: 24,
+    justifyContent: 'space-between',
+  },
+
+  topLabel: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'center',
+    backgroundColor: '#E5F1E9',
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 30,
+    gap: 9,
+  },
+
+  statusDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: COLORS.teal,
+  },
+
+  topLabelText: {
+    color: COLORS.teal,
+    fontSize: 15,
+    fontWeight: '600',
+    writingDirection: 'rtl',
+  },
+
+  hero: {
+    alignItems: 'center',
+    paddingVertical: 28,
+  },
+
+  logoContainer: {
+    marginBottom: 10,
+  },
+
+  appName: {
+    color: COLORS.teal,
+    fontSize: 43,
+    fontWeight: '800',
+    writingDirection: 'rtl',
+  },
+
+  englishName: {
+    color: COLORS.teal,
+    fontSize: 13,
+    fontWeight: '700',
+    letterSpacing: 4,
+    marginTop: 2,
+  },
+
+  headline: {
+    color: COLORS.teal,
+    fontSize: 31,
+    fontWeight: '800',
+    textAlign: 'center',
+    lineHeight: 45,
+    marginTop: 30,
+    writingDirection: 'rtl',
+  },
+
+  description: {
+    color: COLORS.text,
+    fontSize: 18,
+    lineHeight: 32,
+    textAlign: 'center',
+    marginTop: 17,
+    writingDirection: 'rtl',
+  },
+
+  bottomSection: {
+    gap: 17,
+    paddingBottom: 15,
+  },
+
+  startButton: {
+    backgroundColor: COLORS.teal,
+    minHeight: 68,
+    borderRadius: 20,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
+    gap: 15,
+    paddingHorizontal: 24,
   },
-  title: {
+
+  startButtonText: {
+    color: COLORS.cream,
+    fontSize: 22,
+    fontWeight: '700',
+  },
+
+  arrow: {
+    color: COLORS.mint,
+    fontSize: 25,
+  },
+
+  buttonPressed: {
+    opacity: 0.8,
+    transform: [{ scale: 0.98 }],
+  },
+
+  footer: {
+    color: COLORS.teal,
+    fontSize: 14,
     textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
+    writingDirection: 'rtl',
   },
 });
