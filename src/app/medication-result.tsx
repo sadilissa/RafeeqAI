@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -9,6 +10,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import SpeakButton from '../components/speak-button';
+import {
+  identifyMedicine,
+  isApiConfigured,
+  MEDICINE_NAMES,
+  type MedicineId,
+} from '../services/api';
 
 const COLORS = {
   teal: '#155B52',
@@ -19,9 +26,101 @@ const COLORS = {
   text: '#284B45',
 };
 
+type ScanState =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'done'; medicineId: MedicineId }
+  | { status: 'error' };
+
+function getStatusContent(scan: ScanState, hasPhoto: boolean) {
+  if (scan.status === 'loading') {
+    return {
+      icon: '⏳',
+      title: 'جارٍ الفحص...',
+      description: 'يتم الآن تحليل الصورة، انتظر قليلًا.',
+      label: 'الفحص جارٍ',
+      speech: 'جارٍ فحص الصورة، انتظر قليلًا.',
+    };
+  }
+
+  if (scan.status === 'error') {
+    return {
+      icon: '⚠️',
+      title: 'خطأ في الاتصال',
+      description:
+        'تعذّر فحص الصورة. تأكد من الاتصال بالشبكة ثم أعد تصوير الدواء.',
+      label: 'الفحص غير مكتمل',
+      speech: 'حدث خطأ في الاتصال. أعد تصوير الدواء.',
+    };
+  }
+
+  if (scan.status === 'done' && scan.medicineId !== 'unknown') {
+    const name = MEDICINE_NAMES[scan.medicineId];
+
+    return {
+      icon: '💊',
+      title: name,
+      description:
+        'هذا هو الدواء الذي رجّحه الفحص من الصورة. تأكد من الاسم على العلبة، وراجع الصيدلي عند أي شك.',
+      label: 'تم الفحص',
+      speech: `الدواء المرجّح هو ${name}. تأكد من الاسم على العلبة، وراجع الصيدلي عند أي شك.`,
+    };
+  }
+
+  if (scan.status === 'done') {
+    return {
+      icon: '❓',
+      title: 'لم يتم التعرف',
+      description:
+        'لم نتمكن من التعرف على الدواء. أعد التصوير بوضوح أو اسأل الصيدلي.',
+      label: 'لم يتم التعرف',
+      speech:
+        'لم يتم التعرف على الدواء. أعد التصوير بوضوح أو اسأل الصيدلي.',
+    };
+  }
+
+  return {
+    icon: '⏳',
+    title: 'بانتظار تحليل الصورة',
+    description:
+      'لم يتم التعرف على الدواء بعد. نحتاج إلى ربط خدمة الذكاء الاصطناعي حتى نتمكن من تحليل الصورة وعرض المعلومات.',
+    label: 'الفحص غير مكتمل',
+    speech: hasPhoto
+      ? 'تم التقاط الصورة، لكن لم يتم التعرف على الدواء بعد. لا تعتمد على هذه الشاشة لتحديد الدواء أو جرعته. ارجع إلى الوصفة الطبية أو الصيدلي.'
+      : 'لا توجد صورة متاحة. أعد تصوير الدواء.',
+  };
+}
+
 export default function MedicationResultScreen() {
   const router = useRouter();
   const { photoUri } = useLocalSearchParams<{ photoUri: string }>();
+
+  const [scan, setScan] = useState<ScanState>(
+    isApiConfigured && photoUri ? { status: 'loading' } : { status: 'idle' },
+  );
+
+  useEffect(() => {
+    if (!isApiConfigured || !photoUri) return;
+
+    let active = true;
+    setScan({ status: 'loading' });
+
+    identifyMedicine(photoUri)
+      .then((result) => {
+        if (active) {
+          setScan({ status: 'done', medicineId: result.medicine_id });
+        }
+      })
+      .catch(() => {
+        if (active) setScan({ status: 'error' });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [photoUri]);
+
+  const status = getStatusContent(scan, Boolean(photoUri));
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -74,35 +173,27 @@ export default function MedicationResultScreen() {
 
         <View style={styles.statusCard}>
           <View style={styles.statusHeader}>
-            <Text style={styles.statusIcon}>⏳</Text>
-            <Text style={styles.statusTitle}>بانتظار تحليل الصورة</Text>
+            <Text style={styles.statusIcon}>{status.icon}</Text>
+            <Text style={styles.statusTitle}>{status.title}</Text>
           </View>
 
           <Text style={styles.statusDescription}>
-            لم يتم التعرف على الدواء بعد. نحتاج إلى ربط خدمة الذكاء
-            الاصطناعي حتى نتمكن من تحليل الصورة وعرض المعلومات.
+            {status.description}
           </Text>
 
           <View style={styles.statusLabel}>
-            <Text style={styles.statusLabelText}>
-              الفحص غير مكتمل
-            </Text>
+            <Text style={styles.statusLabelText}>{status.label}</Text>
           </View>
 
-          <SpeakButton
-            text={
-              photoUri
-                ? 'تم التقاط الصورة، لكن لم يتم التعرف على الدواء بعد. لا تعتمد على هذه الشاشة لتحديد الدواء أو جرعته. ارجع إلى الوصفة الطبية أو الصيدلي.'
-                : 'لا توجد صورة متاحة. أعد تصوير الدواء.'
-            }
-          />
+          <SpeakButton text={status.speech} />
         </View>
 
         <View style={styles.notice}>
           <Text style={styles.noticeTitle}>تنبيه مهم</Text>
           <Text style={styles.noticeText}>
-            لا تستخدم هذه الشاشة لتحديد الدواء أو جرعته. يجب التأكد
-            من معلومات الدواء بالرجوع إلى الوصفة الطبية أو الصيدلي.
+            {scan.status === 'idle'
+              ? 'لا تستخدم هذه الشاشة لتحديد الدواء أو جرعته. يجب التأكد من معلومات الدواء بالرجوع إلى الوصفة الطبية أو الصيدلي.'
+              : 'لا تعتمد على هذه الشاشة وحدها لتحديد الدواء، ولا لمعرفة جرعته. ارجع إلى الوصفة الطبية أو الصيدلي.'}
           </Text>
         </View>
 
@@ -133,10 +224,7 @@ export default function MedicationResultScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: COLORS.cream,
-  },
+  safeArea: { flex: 1, backgroundColor: COLORS.cream },
   container: {
     width: '100%',
     maxWidth: 520,
@@ -150,10 +238,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     marginBottom: 25,
   },
-  headerText: {
-    flex: 1,
-    alignItems: 'flex-end',
-  },
+  headerText: { flex: 1, alignItems: 'flex-end' },
   title: {
     fontSize: 27,
     fontWeight: '800',
@@ -174,11 +259,7 @@ const styles = StyleSheet.create({
     minHeight: 46,
     justifyContent: 'center',
   },
-  backButtonText: {
-    color: COLORS.teal,
-    fontSize: 15,
-    fontWeight: '700',
-  },
+  backButtonText: { color: COLORS.teal, fontSize: 15, fontWeight: '700' },
   successIcon: {
     width: 78,
     height: 78,
@@ -189,9 +270,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 8,
   },
-  successEmoji: {
-    fontSize: 38,
-  },
+  successEmoji: { fontSize: 38 },
   mainTitle: {
     fontSize: 23,
     fontWeight: '800',
@@ -222,18 +301,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  previewImage: {
-    width: '100%',
-    height: '100%',
-  },
-  noImage: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  noImageText: {
-    color: COLORS.text,
-    fontSize: 16,
-  },
+  previewImage: { width: '100%', height: '100%' },
+  noImage: { flex: 1, justifyContent: 'center' },
+  noImageText: { color: COLORS.text, fontSize: 16 },
   statusCard: {
     backgroundColor: COLORS.white,
     borderRadius: 18,
@@ -246,14 +316,8 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     gap: 10,
   },
-  statusIcon: {
-    fontSize: 23,
-  },
-  statusTitle: {
-    color: COLORS.teal,
-    fontSize: 19,
-    fontWeight: '800',
-  },
+  statusIcon: { fontSize: 23 },
+  statusTitle: { color: COLORS.teal, fontSize: 19, fontWeight: '800' },
   statusDescription: {
     color: COLORS.text,
     fontSize: 15,
@@ -269,11 +333,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     marginTop: 15,
   },
-  statusLabelText: {
-    color: COLORS.text,
-    fontSize: 14,
-    fontWeight: '700',
-  },
+  statusLabelText: { color: COLORS.text, fontSize: 14, fontWeight: '700' },
   notice: {
     backgroundColor: '#FFF1E6',
     borderRadius: 16,
